@@ -29,9 +29,9 @@ Các cách đã cân nhắc:
 
 Quy tắc chung:
 
-- Mỗi hạt di chuyển tối đa một lần trong mỗi bước. Với cát, thứ tự quét từ dưới
-  lên đã đủ bảo đảm. Từ giai đoạn 2, nước chảy ngang và khói bay lên nên mỗi ô có
-  thêm dấu "đã di chuyển trong bước này".
+- Mỗi hạt di chuyển tối đa một lần trong mỗi bước. Mỗi ô có dấu "đã di chuyển trong
+  bước này", xóa ở đầu bước. Hạt bị đẩy đi cũng tính là đã di chuyển, nên hai hạt cát
+  chồng nhau không thể đẩy cùng một ô nước lên hai lần trong một bước.
 - Không thiên lệch trái hoặc phải: hướng quét của mỗi hàng và hướng trượt của mỗi
   hạt đều chọn ngẫu nhiên.
 - Mọi số ngẫu nhiên lấy từ một bộ sinh có seed. Cùng seed thì cùng kết quả.
@@ -40,7 +40,8 @@ Quy tắc chung:
 
 - **Cát:** rơi một ô. Bị chặn thì trượt chéo xuống. Chỉ trượt khi ô bên cạnh cũng
   trống, để cát không lọt qua khe chéo của vách đá mỏng. Đổi chỗ với nước.
-- **Nước:** rơi một ô. Bị chặn thì chảy ngang, tối đa vài ô trong một lần di chuyển.
+- **Nước:** rơi một ô. Bị chặn thì chảy ngang, tối đa `World::kWaterSpread` ô trong
+  một lần di chuyển, và dừng lại ngay khi phía dưới có hố.
 - **Đá:** đứng yên.
 - **Gỗ:** đứng yên, bắt lửa từ ô lửa kề bên.
 - **Lửa:** đứng yên, cháy hết thì biến mất. Chạm nước thì ô lửa thành khói, ô nước

@@ -9,7 +9,15 @@ namespace sim {
 enum class Material : std::uint8_t {
     Empty,
     Sand,
+    Water,
     Stone,
 };
+
+// Hạt mover có chiếm được chỗ của target bằng cách đổi chỗ không?
+// Cát nặng hơn nước nên đẩy được nước lên trên.
+constexpr bool canDisplace(Material mover, Material target) {
+    return target == Material::Empty ||
+           (mover == Material::Sand && target == Material::Water);
+}
 
 }  // namespace sim

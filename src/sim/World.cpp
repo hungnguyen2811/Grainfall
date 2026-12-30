@@ -11,8 +11,7 @@ namespace sim {
 World::World(int width, int height, std::uint32_t seed)
     : width_(width),
       height_(height),
-      cells_(static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
-             Material::Empty),
+      cells_(static_cast<std::size_t>(width) * static_cast<std::size_t>(height)),
       rng_(seed) {
     assert(width > 0 && height > 0);
 }
@@ -22,15 +21,15 @@ bool World::contains(int x, int y) const {
 }
 
 Material World::at(int x, int y) const {
-    return cells_[indexOf(x, y)];
+    return cells_[indexOf(x, y)].material;
 }
 
 void World::set(int x, int y, Material material) {
-    cells_[indexOf(x, y)] = material;
+    cells_[indexOf(x, y)] = Cell{material};
 }
 
 int World::count(Material material) const {
-    return static_cast<int>(std::ranges::count(cells_, material));
+    return static_cast<int>(std::ranges::count(cells_, material, &Cell::material));
 }
 
 void World::paintCircle(int centerX, int centerY, int radius, Material material) {
@@ -57,22 +56,42 @@ void World::paintLine(int x0, int y0, int x1, int y1, int radius, Material mater
 }
 
 void World::clear() {
-    std::ranges::fill(cells_, Material::Empty);
+    std::ranges::fill(cells_, Cell{});
 }
 
 void World::step() {
-    // Quét từ dưới lên: hạt vừa rơi xuống nằm ở hàng đã quét xong,
-    // nên không thể bị di chuyển lần thứ hai trong cùng một bước.
+    for (Cell& cell : cells_) {
+        cell.moved = false;
+    }
+
+    // Quét từ dưới lên, để cả một cột cát rơi cùng lúc: hạt bên dưới dời đi trước,
+    // nhường chỗ cho hạt bên trên.
     for (int y = height_ - 1; y >= 0; --y) {
         // Khi hai hạt tranh một ô, hạt được quét trước sẽ thắng.
         // Đổi hướng quét ngẫu nhiên để không bên nào được ưu tiên.
         const bool leftToRight = rng_.coinFlip();
         for (int i = 0; i < width_; ++i) {
             const int x = leftToRight ? i : width_ - 1 - i;
-            if (at(x, y) == Material::Sand) {
-                updateSand(x, y);
-            }
+            updateCell(x, y);
         }
+    }
+}
+
+void World::updateCell(int x, int y) {
+    const Cell& cell = cells_[indexOf(x, y)];
+    if (cell.moved) {
+        return;
+    }
+    switch (cell.material) {
+        case Material::Sand:
+            updateSand(x, y);
+            break;
+        case Material::Water:
+            updateWater(x, y);
+            break;
+        case Material::Empty:
+        case Material::Stone:
+            break;
     }
 }
 
@@ -80,27 +99,61 @@ void World::updateSand(int x, int y) {
     if (tryMove(x, y, x, y + 1)) {
         return;
     }
-    const int side = rng_.coinFlip() ? 1 : -1;
+    const int side = randomSide();
     if (trySlide(x, y, side)) {
         return;
     }
     trySlide(x, y, -side);
 }
 
-bool World::trySlide(int x, int y, int side) {
-    return isEmpty(x + side, y) && tryMove(x, y, x + side, y + 1);
+void World::updateWater(int x, int y) {
+    if (tryMove(x, y, x, y + 1)) {
+        return;
+    }
+    const int side = randomSide();
+    if (tryFlow(x, y, side)) {
+        return;
+    }
+    tryFlow(x, y, -side);
 }
 
-bool World::isEmpty(int x, int y) const {
-    return contains(x, y) && at(x, y) == Material::Empty;
+bool World::trySlide(int x, int y, int side) {
+    return canEnter(at(x, y), x + side, y) && tryMove(x, y, x + side, y + 1);
+}
+
+bool World::tryFlow(int x, int y, int side) {
+    const Material mover = at(x, y);
+    int targetX = x;
+    for (int i = 0; i < kWaterSpread && canEnter(mover, targetX + side, y); ++i) {
+        targetX += side;
+        if (canEnter(mover, targetX, y + 1)) {
+            break;  // gặp hố thì dừng, bước sau sẽ rơi xuống
+        }
+    }
+    return targetX != x && tryMove(x, y, targetX, y);
+}
+
+bool World::canEnter(Material mover, int x, int y) const {
+    return contains(x, y) && canDisplace(mover, at(x, y));
 }
 
 bool World::tryMove(int fromX, int fromY, int toX, int toY) {
-    if (!isEmpty(toX, toY)) {
+    if (!canEnter(at(fromX, fromY), toX, toY)) {
         return false;
     }
-    std::swap(cells_[indexOf(fromX, fromY)], cells_[indexOf(toX, toY)]);
+    Cell& from = cells_[indexOf(fromX, fromY)];
+    Cell& to = cells_[indexOf(toX, toY)];
+    if (to.moved) {
+        return false;  // hạt ở ô đích đã di chuyển rồi, không được đẩy nó lần nữa
+    }
+    std::swap(from, to);
+    to.moved = true;
+    from.moved = from.material != Material::Empty;  // hạt bị đẩy ngược lại, nếu có
     return true;
+}
+
+int World::randomSide() {
+    return rng_.coinFlip() ? 1 : -1;
 }
 
 std::size_t World::indexOf(int x, int y) const {

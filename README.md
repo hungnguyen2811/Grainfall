@@ -2,7 +2,7 @@
 
 Game mô phỏng hạt cát (falling sand) viết bằng C++20 và raylib.
 
-Hiện có: cát và đá. Nước, gỗ, lửa, khói sẽ được thêm ở các giai đoạn sau, xem
+Hiện có: cát, nước và đá. Gỗ, lửa, khói sẽ được thêm ở các giai đoạn sau, xem
 [docs/design.md](docs/design.md).
 
 ## Cần có
@@ -52,13 +52,14 @@ chậm hơn bản Release nhiều. Để chơi, hãy dùng bản Release.
 | Chuột phải      | Xóa                                           |
 | Lăn chuột       | Đổi cỡ cọ                                     |
 | 1               | Cát                                           |
+| 2               | Nước                                          |
 | 3               | Đá                                            |
 | Space           | Tạm dừng hoặc chạy tiếp                       |
 | N               | Chạy một bước khi đang tạm dừng (giữ để lặp)  |
 | C               | Xóa hết                                       |
 | Esc             | Thoát                                         |
 
-Phím 2, 4, 5, 6 để dành cho nước, gỗ, lửa, khói.
+Phím 4, 5, 6 để dành cho gỗ, lửa, khói.
 
 ## Cấu trúc
 

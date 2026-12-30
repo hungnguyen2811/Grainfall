@@ -16,6 +16,7 @@ struct MaterialKey {
 
 constexpr MaterialKey kMaterialKeys[] = {
     {KEY_ONE, sim::Material::Sand},
+    {KEY_TWO, sim::Material::Water},
     {KEY_THREE, sim::Material::Stone},
 };
 
