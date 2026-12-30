@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sim/ActivityMap.h"
 #include "sim/Material.h"
 #include "sim/Rng.h"
 
@@ -53,6 +54,8 @@ public:
     void step();
 
 private:
+    void clearUpdatedFlags();
+    void updateRow(int y, bool leftToRight);
     void updateCell(int x, int y);
     void updateSand(int x, int y);
     void updateWater(int x, int y);
@@ -70,6 +73,7 @@ private:
 
     // Trượt chéo. vertical là 1 (xuống) hoặc -1 (lên). Ô bên cạnh cũng phải đi vào
     // được, để hạt không lọt qua khe chéo của vách đá mỏng.
+    bool canSlide(int x, int y, int side, int vertical) const;
     bool trySlide(int x, int y, int side, int vertical);
 
     // Chảy ngang tối đa kWaterSpread ô.
@@ -87,11 +91,15 @@ private:
     bool survivesAging(int x, int y);
 
     int randomSide();
+
+    // Chọn một bên trong các bên đi được. Trả về 0 nếu cả hai đều không được.
+    int chooseSide(bool canGoLeft, bool canGoRight);
     std::size_t indexOf(int x, int y) const;
 
     int width_;
     int height_;
     std::vector<Cell> cells_;
+    ActivityMap activity_;
     Rng rng_;
 };
 

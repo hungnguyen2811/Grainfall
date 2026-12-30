@@ -61,11 +61,16 @@ target_link_libraries(grainfall PRIVATE sim raylib)
 enable_testing()
 add_executable(sim_tests
     tests/main.cpp
+    tests/ActivityMapTests.cpp
     tests/RngTests.cpp
     tests/StepTimerTests.cpp
     tests/WorldTests.cpp)
 target_link_libraries(sim_tests PRIVATE sim doctest::doctest)
 add_test(NAME sim_tests COMMAND sim_tests)
+
+# --- Đo hiệu năng --------------------------------------------------------------
+add_executable(sim_bench bench/main.cpp)
+target_link_libraries(sim_bench PRIVATE sim)
 
 # --- DLL runtime của ASan (chỉ cần với MSVC) ----------------------------------
 if(GRAINFALL_ASAN AND MSVC)
@@ -79,4 +84,5 @@ if(GRAINFALL_ASAN AND MSVC)
         VERBATIM)
     add_dependencies(sim_tests asan_runtime)
     add_dependencies(grainfall asan_runtime)
+    add_dependencies(sim_bench asan_runtime)
 endif()

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "sim/Material.h"
-#include "sim/World.h"
 
 #include <raylib.h>
 
@@ -24,15 +23,15 @@ constexpr MaterialStyle styleOf(sim::Material material) {
     return {"Unknown", {255, 0, 255, 255}};
 }
 
-// Màu của một ô. Lửa và khói đổi màu dần theo tuổi thọ còn lại.
-inline Color colorOf(const sim::Cell& cell) {
-    const Color color = styleOf(cell.material).color;
-    const int maxLife = sim::lifetimeOf(cell.material).max;
+// Màu của một ô. Lửa và khói đổi màu dần theo tuổi thọ còn lại (life).
+inline Color colorOf(sim::Material material, int life) {
+    const Color color = styleOf(material).color;
+    const int maxLife = sim::lifetimeOf(material).max;
     if (maxLife == 0) {
         return color;
     }
-    const float remaining = static_cast<float>(cell.life) / static_cast<float>(maxLife);
-    const Color faded = cell.material == sim::Material::Fire
+    const float remaining = static_cast<float>(life) / static_cast<float>(maxLife);
+    const Color faded = material == sim::Material::Fire
                             ? Color{190, 40, 20, 255}  // lửa sắp tắt: đỏ sẫm
                             : styleOf(sim::Material::Empty).color;  // khói tan vào nền
     return ColorLerp(faded, color, remaining);

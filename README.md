@@ -34,6 +34,15 @@ ctest --preset release
 
 Lệnh này không tự build lại, nên hãy build trước.
 
+## Đo hiệu năng
+
+```powershell
+.\build\Release\sim_bench.exe
+```
+
+Chương trình in số mili giây của một bước mô phỏng ở ba cỡ lưới. Số liệu trước và sau khi
+tối ưu nằm trong [docs/design.md](docs/design.md).
+
 ## Build để tìm lỗi
 
 | Mục đích                                 | Lệnh                                                       | Kết quả nằm ở        |
@@ -67,6 +76,7 @@ chậm hơn bản Release nhiều. Để chơi, hãy dùng bản Release.
 - `src/sim/`: phần mô phỏng, không phụ thuộc raylib.
 - `src/app/`: cửa sổ, vẽ và nhập liệu.
 - `tests/`: test cho phần mô phỏng.
+- `bench/`: chương trình đo hiệu năng.
 
 Kích thước lưới, cỡ ô và tốc độ mô phỏng nằm trong `src/app/Config.h`. Tốc độ
 chảy, cháy và bay nằm trong `src/sim/World.h`, tuổi thọ của lửa và khói nằm trong

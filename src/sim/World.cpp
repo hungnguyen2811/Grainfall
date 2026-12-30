@@ -28,6 +28,7 @@ World::World(int width, int height, std::uint32_t seed)
     : width_(width),
       height_(height),
       cells_(static_cast<std::size_t>(width) * static_cast<std::size_t>(height)),
+      activity_(width, height),
       rng_(seed) {
     assert(width > 0 && height > 0);
 }
@@ -42,6 +43,7 @@ Material World::at(int x, int y) const {
 
 void World::set(int x, int y, Material material) {
     cells_[indexOf(x, y)] = makeCell(material);
+    activity_.wake(x, y);
 }
 
 int World::count(Material material) const {
@@ -76,9 +78,8 @@ void World::clear() {
 }
 
 void World::step() {
-    for (Cell& cell : cells_) {
-        cell.updated = false;
-    }
+    activity_.beginStep();
+    clearUpdatedFlags();
 
     // Quét từ dưới lên, để cả một cột cát rơi cùng lúc: hạt bên dưới dời đi trước,
     // nhường chỗ cho hạt bên trên.
@@ -86,9 +87,42 @@ void World::step() {
         // Khi hai hạt tranh một ô, hạt được quét trước sẽ thắng.
         // Đổi hướng quét ngẫu nhiên để không bên nào được ưu tiên.
         const bool leftToRight = rng_.coinFlip();
-        for (int i = 0; i < width_; ++i) {
-            const int x = leftToRight ? i : width_ - 1 - i;
-            updateCell(x, y);
+        updateRow(y, leftToRight);
+    }
+}
+
+void World::clearUpdatedFlags() {
+    // Khối đang ngủ không có ô nào được đánh dấu, nên bỏ qua được.
+    for (int y = 0; y < height_; ++y) {
+        for (int chunk = 0; chunk < activity_.columns(); ++chunk) {
+            if (!activity_.isAwake(chunk, y / ActivityMap::kChunkSize)) {
+                continue;
+            }
+            const int first = chunk * ActivityMap::kChunkSize;
+            const int end = std::min(first + ActivityMap::kChunkSize, width_);
+            for (int x = first; x < end; ++x) {
+                cells_[indexOf(x, y)].updated = false;
+            }
+        }
+    }
+}
+
+void World::updateRow(int y, bool leftToRight) {
+    for (int i = 0; i < activity_.columns(); ++i) {
+        const int chunk = leftToRight ? i : activity_.columns() - 1 - i;
+        if (!activity_.isAwake(chunk, y / ActivityMap::kChunkSize)) {
+            continue;
+        }
+        const int first = chunk * ActivityMap::kChunkSize;
+        const int last = std::min(first + ActivityMap::kChunkSize, width_) - 1;
+        if (leftToRight) {
+            for (int x = first; x <= last; ++x) {
+                updateCell(x, y);
+            }
+        } else {
+            for (int x = last; x >= first; --x) {
+                updateCell(x, y);
+            }
         }
     }
 }
@@ -122,22 +156,21 @@ void World::updateSand(int x, int y) {
     if (tryFall(x, y)) {
         return;
     }
-    const int side = randomSide();
-    if (trySlide(x, y, side, kDown)) {
-        return;
+    const int side = chooseSide(canSlide(x, y, -1, kDown), canSlide(x, y, 1, kDown));
+    if (side != 0) {
+        tryMove(x, y, x + side, y + kDown);
     }
-    trySlide(x, y, -side, kDown);
 }
 
 void World::updateWater(int x, int y) {
     if (tryFall(x, y)) {
         return;
     }
-    const int side = randomSide();
-    if (tryFlow(x, y, side)) {
-        return;
+    const int side = chooseSide(canEnter(Material::Water, x - 1, y),
+                                canEnter(Material::Water, x + 1, y));
+    if (side != 0) {
+        tryFlow(x, y, side);
     }
-    tryFlow(x, y, -side);
 }
 
 void World::updateFire(int x, int y) {
@@ -181,8 +214,14 @@ bool World::tryFall(int x, int y) {
     return tryMove(x, y, x, y + kDown) || canEnter(at(x, y), x, y + kDown);
 }
 
+bool World::canSlide(int x, int y, int side, int vertical) const {
+    const Material mover = at(x, y);
+    return canEnter(mover, x + side, y) && canEnter(mover, x + side, y + vertical) &&
+           !cells_[indexOf(x + side, y + vertical)].updated;
+}
+
 bool World::trySlide(int x, int y, int side, int vertical) {
-    return canEnter(at(x, y), x + side, y) && tryMove(x, y, x + side, y + vertical);
+    return canSlide(x, y, side, vertical) && tryMove(x, y, x + side, y + vertical);
 }
 
 bool World::tryFlow(int x, int y, int side) {
@@ -212,11 +251,16 @@ bool World::tryMove(int fromX, int fromY, int toX, int toY) {
     Cell& from = cells_[indexOf(fromX, fromY)];
     Cell& to = cells_[indexOf(toX, toY)];
     if (to.updated) {
-        return false;  // hạt ở ô đích đã di chuyển rồi, không được đẩy nó lần nữa
+        // Hạt ở ô đích đã di chuyển rồi, không được đẩy nó lần nữa.
+        // Giữ khối này thức để bước sau thử lại.
+        activity_.keepAwake(fromX, fromY);
+        return false;
     }
     std::swap(from, to);
     to.updated = true;
     from.updated = from.material != Material::Empty;  // hạt bị đẩy ngược lại, nếu có
+    activity_.wake(fromX, fromY);
+    activity_.wake(toX, toY);
     return true;
 }
 
@@ -235,20 +279,32 @@ void World::transform(int x, int y, Material material) {
     // Đánh dấu để ô mới không hoạt động ngay trong bước này. Nhờ vậy lửa lan
     // tối đa một ô mỗi bước, bất kể thứ tự quét.
     cell.updated = true;
+    activity_.wake(x, y);
 }
 
 bool World::survivesAging(int x, int y) {
     Cell& cell = cells_[indexOf(x, y)];
     --cell.life;
     if (cell.life > 0) {
+        activity_.keepAwake(x, y);  // còn đang già đi, nên khối này chưa được ngủ
         return true;
     }
     cell = Cell{};
+    activity_.wake(x, y);
     return false;
 }
 
 int World::randomSide() {
     return rng_.coinFlip() ? 1 : -1;
+}
+
+int World::chooseSide(bool canGoLeft, bool canGoRight) {
+    if (canGoLeft && canGoRight) {
+        return randomSide();
+    }
+    // Chỉ tung đồng xu khi thật sự có hai lựa chọn. Hạt bị kẹt không dùng số ngẫu
+    // nhiên nào, nên bỏ qua nó (khi khối ngủ) không làm kết quả thay đổi.
+    return canGoLeft ? -1 : canGoRight ? 1 : 0;
 }
 
 std::size_t World::indexOf(int x, int y) const {

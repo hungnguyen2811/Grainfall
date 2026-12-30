@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 
 namespace sim {
@@ -16,6 +18,9 @@ enum class Material : std::uint8_t {
     Smoke,
 };
 
+// Số vật liệu trong enum trên. Nhớ sửa khi thêm vật liệu mới.
+inline constexpr int kMaterialCount = 7;
+
 // Tuổi thọ của một hạt, tính bằng số bước, chọn ngẫu nhiên trong đoạn [min, max].
 struct Lifetime {
     int min;
@@ -31,19 +36,22 @@ constexpr Lifetime lifetimeOf(Material material) {
     }
 }
 
+// Hạt nặng đẩy được hạt nhẹ hơn bằng cách đổi chỗ. Vật liệu đứng yên có khối lượng
+// rất lớn nên không gì đẩy được. Bảng xếp theo đúng thứ tự của enum Material.
+inline constexpr std::array<std::uint8_t, kMaterialCount> kWeight = {
+    0,    // Empty
+    3,    // Sand
+    2,    // Water
+    255,  // Stone
+    255,  // Wood
+    255,  // Fire
+    1,    // Smoke
+};
+
 // Hạt mover có chiếm được chỗ của target bằng cách đổi chỗ không?
-// Hạt nặng đẩy được hạt nhẹ hơn: cát nặng hơn nước, nước nặng hơn khói.
 constexpr bool canDisplace(Material mover, Material target) {
-    switch (target) {
-        case Material::Empty:
-            return true;
-        case Material::Smoke:
-            return mover == Material::Water || mover == Material::Sand;
-        case Material::Water:
-            return mover == Material::Sand;
-        default:
-            return false;  // cát, đá, gỗ và lửa không bị đẩy đi
-    }
+    return kWeight[static_cast<std::size_t>(mover)] >
+           kWeight[static_cast<std::size_t>(target)];
 }
 
 }  // namespace sim

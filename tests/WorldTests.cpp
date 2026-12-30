@@ -34,6 +34,19 @@ bool sameCells(const World& a, const World& b) {
     return std::ranges::equal(a.cells(), b.cells(), {}, &Cell::material, &Cell::material);
 }
 
+// Ghi lại đúng vật liệu đang có, để đánh thức mọi vùng mà không thay đổi ô nào.
+// Lửa và khói được bỏ qua: chúng luôn thức, và ghi lại sẽ đổi tuổi thọ của chúng.
+void wakeEverything(World& world) {
+    for (int y = 0; y < world.height(); ++y) {
+        for (int x = 0; x < world.width(); ++x) {
+            const Material material = world.at(x, y);
+            if (sim::lifetimeOf(material).max == 0) {
+                world.set(x, y, material);
+            }
+        }
+    }
+}
+
 }  // namespace
 
 // --- Lưới ---------------------------------------------------------------------
@@ -535,6 +548,75 @@ TEST_CASE("sand falls straight down through a smoke cloud") {
         }
         CHECK(world.at(10, 19) == Material::Sand);
     }
+}
+
+// --- Vùng ngủ -----------------------------------------------------------------
+//
+// Cả hai test dưới đây so một thế giới bình thường với một thế giới bị đánh thức
+// toàn bộ trước mỗi bước. Thế giới thứ hai không bỏ qua ô nào, nên nó cho biết kết
+// quả đúng phải là gì.
+
+TEST_CASE("skipping sleeping regions does not change the result") {
+    World world(100, 100, 1);
+    World reference(100, 100, 1);
+    Rng rng(1);
+    for (int i = 0; i < 700; ++i) {
+        // Đầu tiên vẽ nhiều mảng lớn. Sau đó thỉnh thoảng vẽ một mảng nhỏ, để
+        // đánh thức từng chỗ của một cảnh gần như đã lắng.
+        const bool filling = i < 40;
+        if (filling || i % 10 == 0) {
+            const int x = rng.between(0, 99);
+            const int y = rng.between(20, 99);
+            const int radius = filling ? rng.between(5, 15) : rng.between(0, 3);
+            const auto material = static_cast<Material>(rng.between(0, sim::kMaterialCount - 1));
+            world.paintCircle(x, y, radius, material);
+            reference.paintCircle(x, y, radius, material);
+        }
+        wakeEverything(reference);
+        world.step();
+        reference.step();
+        REQUIRE(sameCells(world, reference));
+    }
+}
+
+TEST_CASE("water keeps flowing toward smoke in another region") {
+    // # W . . . S S #    Nước ở cuối một khối, khói ở đầu khối kế tiếp. Khi khói vừa
+    //                    di chuyển, nước phải chờ, và không được ngủ quên lúc chờ.
+    constexpr int kEdge = sim::ActivityMap::kChunkSize;
+    for (std::uint32_t seed = 1; seed <= 100; ++seed) {
+        World world(2 * kEdge, 1, seed);
+        World reference(2 * kEdge, 1, seed);
+        for (World* each : {&world, &reference}) {
+            each->set(kEdge - 4, 0, Material::Stone);
+            each->set(kEdge - 3, 0, Material::Water);
+            each->set(kEdge + 1, 0, Material::Smoke);
+            each->set(kEdge + 2, 0, Material::Smoke);
+            each->set(kEdge + 3, 0, Material::Stone);
+        }
+        for (int i = 0; i < 20; ++i) {
+            wakeEverything(reference);
+            world.step();
+            reference.step();
+            REQUIRE(sameCells(world, reference));
+        }
+    }
+}
+
+TEST_CASE("sand falls when the fire below it burns out in another region") {
+    // # S #      Hàng trên thuộc một khối, hàng dưới (lửa) thuộc khối kế tiếp.
+    // . F .
+    constexpr int kEdge = sim::ActivityMap::kChunkSize;
+    World world(kEdge, 2 * kEdge, 1);
+    const int x = kEdge / 2;
+    world.set(x - 1, kEdge - 1, Material::Stone);
+    world.set(x, kEdge - 1, Material::Sand);
+    world.set(x + 1, kEdge - 1, Material::Stone);
+    world.set(x, kEdge, Material::Fire);
+    for (int i = 0; i < sim::lifetimeOf(Material::Fire).max; ++i) {
+        world.step();
+    }
+    CHECK(world.at(x, kEdge - 1) == Material::Empty);
+    CHECK(world.count(Material::Sand) == 1);
 }
 
 // --- Ngẫu nhiên và thiên lệch -------------------------------------------------

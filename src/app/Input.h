@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/Config.h"
 #include "sim/World.h"
 
 #include <optional>
@@ -12,7 +13,8 @@ struct GridPosition {
 // Trạng thái điều khiển của người chơi, giữ nguyên giữa các khung hình.
 struct Controls {
     sim::Material material = sim::Material::Sand;
-    float brushRadius = 4.0f;  // số thực để nhận được bước cuộn nhỏ của touchpad
+    // Số thực để nhận được những bước cuộn nhỏ của touchpad.
+    float brushRadius = config::kStartBrushRadius;
     bool paused = false;
     bool stepOnce = false;  // chỉ true trong khung hình vừa bấm N
 
