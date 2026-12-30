@@ -18,8 +18,7 @@ Renderer::~Renderer() {
 }
 
 void Renderer::drawWorld(const sim::World& world) {
-    std::ranges::transform(world.cells(), pixels_.begin(),
-                           [](const sim::Cell& cell) { return styleOf(cell.material).color; });
+    std::ranges::transform(world.cells(), pixels_.begin(), colorOf);
     UpdateTexture(texture_, pixels_.data());
     DrawTextureEx(texture_, {0.0f, 0.0f}, 0.0f, static_cast<float>(config::kCellSize), WHITE);
 }

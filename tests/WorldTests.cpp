@@ -3,6 +3,8 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 
 using sim::Cell;
@@ -12,16 +14,18 @@ using sim::World;
 
 namespace {
 
-// Rải ngẫu nhiên: khoảng một nửa số ô là cát hoặc nước, và một ít đá.
+// Rải ngẫu nhiên mọi vật liệu lên lưới.
 void fillRandomly(World& world, std::uint32_t seed) {
+    constexpr std::array kMix = {
+        Material::Sand,  Material::Sand, Material::Water, Material::Water,
+        Material::Stone, Material::Wood, Material::Fire,  Material::Smoke,
+        Material::Empty, Material::Empty,
+    };
     Rng rng(seed);
     for (int y = 0; y < world.height(); ++y) {
         for (int x = 0; x < world.width(); ++x) {
-            if (rng.coinFlip()) {
-                world.set(x, y, rng.coinFlip() ? Material::Sand : Material::Water);
-            } else if (rng.coinFlip() && rng.coinFlip() && rng.coinFlip()) {
-                world.set(x, y, Material::Stone);
-            }
+            const int pick = rng.between(0, static_cast<int>(kMix.size()) - 1);
+            world.set(x, y, kMix[static_cast<std::size_t>(pick)]);
         }
     }
 }
@@ -204,7 +208,7 @@ TEST_CASE("sand does not leak through a diagonal stone wall") {
     CHECK(world.at(0, 0) == Material::Sand);
 }
 
-TEST_CASE("particle counts never change") {
+TEST_CASE("sand, water and stone counts never change") {
     World world(60, 40, 7);
     fillRandomly(world, 7);
     const int sandBefore = world.count(Material::Sand);
@@ -344,6 +348,195 @@ TEST_CASE("water never sinks below sand") {
     CHECK(world.at(0, 2) == Material::Sand);
 }
 
+// --- Gỗ và lửa ----------------------------------------------------------------
+
+TEST_CASE("wood never moves") {
+    World world(5, 5, 1);
+    world.set(2, 1, Material::Wood);
+    world.step();
+    CHECK(world.at(2, 1) == Material::Wood);
+}
+
+TEST_CASE("fire stays in place and burns out") {
+    const sim::Lifetime lifetime = sim::lifetimeOf(Material::Fire);
+    World world(3, 3, 1);
+    world.set(1, 1, Material::Fire);
+    for (int i = 0; i < lifetime.min - 1; ++i) {
+        world.step();
+        REQUIRE(world.at(1, 1) == Material::Fire);
+    }
+    for (int i = lifetime.min - 1; i < lifetime.max; ++i) {
+        world.step();
+    }
+    CHECK(world.count(Material::Empty) == 9);
+}
+
+TEST_CASE("fire burns through a block of wood") {
+    World world(20, 20, 1);
+    world.paintLine(0, 0, 19, 19, 40, Material::Wood);  // phủ kín cả lưới
+    REQUIRE(world.count(Material::Wood) == 400);
+    world.set(0, 0, Material::Fire);
+    for (int i = 0; i < 3000; ++i) {
+        world.step();
+    }
+    CHECK(world.count(Material::Fire) == 0);
+    CHECK(world.count(Material::Wood) < 10);  // có thể sót vài mẩu
+}
+
+TEST_CASE("fire only spreads to cells directly next to it") {
+    World world(3, 3, 1);
+    world.set(0, 0, Material::Fire);
+    SUBCASE("not across a gap") { world.set(2, 0, Material::Wood); }
+    SUBCASE("not diagonally") { world.set(1, 1, Material::Wood); }
+    for (int i = 0; i < sim::lifetimeOf(Material::Fire).max; ++i) {
+        world.step();
+    }
+    CHECK(world.count(Material::Wood) == 1);
+    CHECK(world.count(Material::Fire) == 0);
+}
+
+TEST_CASE("fire spreads at most one cell per step") {
+    // F W W      Sau một bước, chỉ ô gỗ sát lửa mới có thể cháy.
+    World world(3, 3, 1);
+    int dx = 0;
+    int dy = 0;
+    SUBCASE("to the right") { dx = 1; }
+    SUBCASE("to the left") { dx = -1; }
+    SUBCASE("upwards") { dy = -1; }
+    SUBCASE("downwards") { dy = 1; }
+    int ignited = 0;
+    for (int i = 0; i < 1000; ++i) {
+        world.clear();
+        world.set(1 - dx, 1 - dy, Material::Fire);
+        world.set(1, 1, Material::Wood);
+        world.set(1 + dx, 1 + dy, Material::Wood);
+        world.step();
+        REQUIRE(world.at(1 + dx, 1 + dy) == Material::Wood);
+        ignited += world.at(1, 1) == Material::Fire ? 1 : 0;
+    }
+    CHECK(ignited > 0);
+}
+
+TEST_CASE("fire does not burn sand or stone") {
+    World world(3, 1, 1);
+    world.set(0, 0, Material::Sand);
+    world.set(1, 0, Material::Fire);
+    world.set(2, 0, Material::Stone);
+    for (int i = 0; i < sim::lifetimeOf(Material::Fire).max; ++i) {
+        world.step();
+    }
+    CHECK(world.at(0, 0) == Material::Sand);
+    CHECK(world.at(2, 0) == Material::Stone);
+}
+
+// --- Lửa và nước --------------------------------------------------------------
+
+TEST_CASE("water turns fire into smoke and is not used up") {
+    World world(3, 3, 1);
+    // Vây quanh ô nước bằng đá để nó không chảy đi trước khi chạm lửa.
+    world.paintCircle(1, 1, 5, Material::Stone);
+    world.set(1, 1, Material::Fire);
+    SUBCASE("above") { world.set(1, 0, Material::Water); }
+    SUBCASE("below") { world.set(1, 2, Material::Water); }
+    SUBCASE("left") { world.set(0, 1, Material::Water); }
+    SUBCASE("right") { world.set(2, 1, Material::Water); }
+    world.step();
+    CHECK(world.count(Material::Fire) == 0);
+    CHECK(world.count(Material::Smoke) == 1);
+    CHECK(world.count(Material::Water) == 1);
+}
+
+TEST_CASE("fire touching water does not ignite wood") {
+    World world(3, 1, 1);
+    for (int i = 0; i < 500; ++i) {
+        world.set(0, 0, Material::Wood);
+        world.set(1, 0, Material::Fire);
+        world.set(2, 0, Material::Water);
+        world.step();
+        REQUIRE(world.at(0, 0) == Material::Wood);
+    }
+}
+
+// --- Khói ---------------------------------------------------------------------
+
+TEST_CASE("smoke rises at most one cell per step until it reaches the top") {
+    World world(1, 10, 1);
+    world.set(0, 9, Material::Smoke);
+    int y = 9;
+    for (int i = 0; i < 150; ++i) {
+        world.step();
+        if (y > 0 && world.at(0, y - 1) == Material::Smoke) {
+            --y;
+        }
+        REQUIRE(world.at(0, y) == Material::Smoke);
+    }
+    CHECK(y == 0);
+}
+
+TEST_CASE("smoke drifts around an obstacle") {
+    // Trần đá ở giữa: khói phải tìm được đường vòng để lên hàng trên cùng.
+    World world(5, 3, 1);
+    world.set(1, 1, Material::Stone);
+    world.set(2, 1, Material::Stone);
+    world.set(3, 1, Material::Stone);
+    world.set(2, 2, Material::Smoke);
+    for (int i = 0; i < 150; ++i) {
+        world.step();
+    }
+    int smokeOnTop = 0;
+    for (int x = 0; x < world.width(); ++x) {
+        smokeOnTop += world.at(x, 0) == Material::Smoke ? 1 : 0;
+    }
+    CHECK(smokeOnTop == 1);
+}
+
+TEST_CASE("smoke fades away") {
+    const sim::Lifetime lifetime = sim::lifetimeOf(Material::Smoke);
+    World world(10, 10, 1);
+    world.paintCircle(5, 5, 2, Material::Smoke);
+    const int smokeBefore = world.count(Material::Smoke);
+    REQUIRE(smokeBefore > 0);
+    for (int i = 0; i < lifetime.min - 1; ++i) {
+        world.step();
+    }
+    CHECK(world.count(Material::Smoke) == smokeBefore);
+    for (int i = lifetime.min - 1; i < lifetime.max; ++i) {
+        world.step();
+    }
+    CHECK(world.count(Material::Smoke) == 0);
+}
+
+TEST_CASE("sand and water fall through smoke by swapping places") {
+    World world(1, 2, 1);
+    world.set(0, 1, Material::Smoke);
+    Material falling = Material::Sand;
+    SUBCASE("sand") { falling = Material::Sand; }
+    SUBCASE("water") { falling = Material::Water; }
+    world.set(0, 0, falling);
+    world.step();
+    CHECK(world.at(0, 1) == falling);
+    CHECK(world.at(0, 0) == Material::Smoke);
+}
+
+TEST_CASE("sand falls straight down through a smoke cloud") {
+    // Khói không đỡ được cát, nên cát không được trượt sang bên. Khói phải thưa
+    // để còn chỗ di chuyển: cát hay gặp ô khói vừa bay tới ngay bên dưới nó.
+    for (std::uint32_t seed = 0; seed < 20; ++seed) {
+        World world(21, 20, seed);
+        Rng rng(seed);
+        for (int y = 1; y < world.height(); ++y) {
+            for (int x = 0; x < world.width(); ++x) {
+                world.set(x, y, rng.coinFlip() ? Material::Smoke : Material::Empty);
+            }
+        }
+        world.set(10, 0, Material::Sand);
+        for (int i = 0; i < 100; ++i) {
+            world.step();
+        }
+        CHECK(world.at(10, 19) == Material::Sand);
+    }
+}
+
 // --- Ngẫu nhiên và thiên lệch -------------------------------------------------
 
 TEST_CASE("sand slides left and right equally often") {
@@ -411,6 +604,50 @@ TEST_CASE("a water column spreads left and right equally") {
     REQUIRE(total > 1000);
     CHECK(left > total * 48 / 100);
     CHECK(left < total * 52 / 100);
+}
+
+TEST_CASE("fire ignites left and right equally often") {
+    World world(3, 1, 42);
+    int left = 0;
+    int right = 0;
+    for (int trial = 0; trial < 5000; ++trial) {
+        world.set(0, 0, Material::Wood);
+        world.set(1, 0, Material::Fire);
+        world.set(2, 0, Material::Wood);
+        world.step();
+        left += world.at(0, 0) == Material::Fire ? 1 : 0;
+        right += world.at(2, 0) == Material::Fire ? 1 : 0;
+    }
+    const int total = left + right;
+    REQUIRE(total > 400);
+    CHECK(left > total * 44 / 100);
+    CHECK(left < total * 56 / 100);
+}
+
+TEST_CASE("smoke drifts left and right equally often") {
+    World world(41, 15, 42);
+    const int center = 20;
+    int left = 0;
+    int right = 0;
+    for (int trial = 0; trial < 1500; ++trial) {
+        world.clear();
+        world.set(center, 14, Material::Smoke);
+        for (int i = 0; i < 20; ++i) {
+            world.step();
+        }
+        for (int y = 0; y < world.height(); ++y) {
+            for (int x = 0; x < world.width(); ++x) {
+                if (world.at(x, y) == Material::Smoke) {
+                    left += x < center ? 1 : 0;
+                    right += x > center ? 1 : 0;
+                }
+            }
+        }
+    }
+    const int total = left + right;
+    REQUIRE(total > 400);
+    CHECK(left > total * 44 / 100);
+    CHECK(left < total * 56 / 100);
 }
 
 TEST_CASE("the same seed gives the same result") {

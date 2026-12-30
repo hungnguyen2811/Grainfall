@@ -2,7 +2,7 @@
 
 Game mô phỏng hạt cát (falling sand) viết bằng C++20 và raylib.
 
-Hiện có: cát, nước và đá. Gỗ, lửa, khói sẽ được thêm ở các giai đoạn sau, xem
+Có sáu vật liệu: cát, nước, đá, gỗ, lửa và khói. Thiết kế và luật mô phỏng nằm trong
 [docs/design.md](docs/design.md).
 
 ## Cần có
@@ -54,12 +54,13 @@ chậm hơn bản Release nhiều. Để chơi, hãy dùng bản Release.
 | 1               | Cát                                           |
 | 2               | Nước                                          |
 | 3               | Đá                                            |
+| 4               | Gỗ                                            |
+| 5               | Lửa                                           |
+| 6               | Khói                                          |
 | Space           | Tạm dừng hoặc chạy tiếp                       |
 | N               | Chạy một bước khi đang tạm dừng (giữ để lặp)  |
 | C               | Xóa hết                                       |
 | Esc             | Thoát                                         |
-
-Phím 4, 5, 6 để dành cho gỗ, lửa, khói.
 
 ## Cấu trúc
 
@@ -67,4 +68,6 @@ Phím 4, 5, 6 để dành cho gỗ, lửa, khói.
 - `src/app/`: cửa sổ, vẽ và nhập liệu.
 - `tests/`: test cho phần mô phỏng.
 
-Kích thước lưới, cỡ ô và tốc độ mô phỏng nằm trong `src/app/Config.h`.
+Kích thước lưới, cỡ ô và tốc độ mô phỏng nằm trong `src/app/Config.h`. Tốc độ
+chảy, cháy và bay nằm trong `src/sim/World.h`, tuổi thọ của lửa và khói nằm trong
+`src/sim/Material.h`.

@@ -8,6 +8,22 @@
 
 namespace sim {
 
+namespace {
+
+struct Offset {
+    int dx;
+    int dy;
+};
+
+// Bốn ô kề bên: trên, dưới, trái, phải.
+constexpr Offset kNeighbors[] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+
+// Hướng dọc: y tăng xuống dưới.
+constexpr int kUp = -1;
+constexpr int kDown = 1;
+
+}  // namespace
+
 World::World(int width, int height, std::uint32_t seed)
     : width_(width),
       height_(height),
@@ -25,7 +41,7 @@ Material World::at(int x, int y) const {
 }
 
 void World::set(int x, int y, Material material) {
-    cells_[indexOf(x, y)] = Cell{material};
+    cells_[indexOf(x, y)] = makeCell(material);
 }
 
 int World::count(Material material) const {
@@ -61,7 +77,7 @@ void World::clear() {
 
 void World::step() {
     for (Cell& cell : cells_) {
-        cell.moved = false;
+        cell.updated = false;
     }
 
     // Quét từ dưới lên, để cả một cột cát rơi cùng lúc: hạt bên dưới dời đi trước,
@@ -79,7 +95,7 @@ void World::step() {
 
 void World::updateCell(int x, int y) {
     const Cell& cell = cells_[indexOf(x, y)];
-    if (cell.moved) {
+    if (cell.updated) {
         return;
     }
     switch (cell.material) {
@@ -89,25 +105,32 @@ void World::updateCell(int x, int y) {
         case Material::Water:
             updateWater(x, y);
             break;
+        case Material::Fire:
+            updateFire(x, y);
+            break;
+        case Material::Smoke:
+            updateSmoke(x, y);
+            break;
         case Material::Empty:
         case Material::Stone:
+        case Material::Wood:
             break;
     }
 }
 
 void World::updateSand(int x, int y) {
-    if (tryMove(x, y, x, y + 1)) {
+    if (tryFall(x, y)) {
         return;
     }
     const int side = randomSide();
-    if (trySlide(x, y, side)) {
+    if (trySlide(x, y, side, kDown)) {
         return;
     }
-    trySlide(x, y, -side);
+    trySlide(x, y, -side, kDown);
 }
 
 void World::updateWater(int x, int y) {
-    if (tryMove(x, y, x, y + 1)) {
+    if (tryFall(x, y)) {
         return;
     }
     const int side = randomSide();
@@ -117,8 +140,49 @@ void World::updateWater(int x, int y) {
     tryFlow(x, y, -side);
 }
 
-bool World::trySlide(int x, int y, int side) {
-    return canEnter(at(x, y), x + side, y) && tryMove(x, y, x + side, y + 1);
+void World::updateFire(int x, int y) {
+    for (const auto [dx, dy] : kNeighbors) {
+        if (isMaterial(x + dx, y + dy, Material::Water)) {
+            transform(x, y, Material::Smoke);
+            return;
+        }
+    }
+    for (const auto [dx, dy] : kNeighbors) {
+        if (isMaterial(x + dx, y + dy, Material::Wood) && rng_.oneIn(kIgniteOneIn)) {
+            transform(x + dx, y + dy, Material::Fire);
+        }
+    }
+    survivesAging(x, y);
+}
+
+void World::updateSmoke(int x, int y) {
+    if (!survivesAging(x, y) || !rng_.oneIn(kSmokeRiseOneIn)) {
+        return;
+    }
+    const int side = randomSide();
+    // Khoảng một nửa số lần khói bay chéo, để cột khói tỏa rộng dần.
+    if (rng_.coinFlip() && trySlide(x, y, side, kUp)) {
+        return;
+    }
+    if (tryMove(x, y, x, y + kUp) || trySlide(x, y, side, kUp) ||
+        trySlide(x, y, -side, kUp)) {
+        return;
+    }
+    // Bị trần chặn: lần sang ngang để tìm lối thoát.
+    if (tryMove(x, y, x + side, y)) {
+        return;
+    }
+    tryMove(x, y, x - side, y);
+}
+
+bool World::tryFall(int x, int y) {
+    // Ô dưới có thể đi vào được nhưng hạt ở đó vừa di chuyển trong bước này.
+    // Khi ấy hạt đứng chờ bước sau, vì nó không thật sự bị chặn.
+    return tryMove(x, y, x, y + kDown) || canEnter(at(x, y), x, y + kDown);
+}
+
+bool World::trySlide(int x, int y, int side, int vertical) {
+    return canEnter(at(x, y), x + side, y) && tryMove(x, y, x + side, y + vertical);
 }
 
 bool World::tryFlow(int x, int y, int side) {
@@ -126,11 +190,15 @@ bool World::tryFlow(int x, int y, int side) {
     int targetX = x;
     for (int i = 0; i < kWaterSpread && canEnter(mover, targetX + side, y); ++i) {
         targetX += side;
-        if (canEnter(mover, targetX, y + 1)) {
+        if (canEnter(mover, targetX, y + kDown)) {
             break;  // gặp hố thì dừng, bước sau sẽ rơi xuống
         }
     }
     return targetX != x && tryMove(x, y, targetX, y);
+}
+
+bool World::isMaterial(int x, int y, Material material) const {
+    return contains(x, y) && at(x, y) == material;
 }
 
 bool World::canEnter(Material mover, int x, int y) const {
@@ -143,13 +211,40 @@ bool World::tryMove(int fromX, int fromY, int toX, int toY) {
     }
     Cell& from = cells_[indexOf(fromX, fromY)];
     Cell& to = cells_[indexOf(toX, toY)];
-    if (to.moved) {
+    if (to.updated) {
         return false;  // hạt ở ô đích đã di chuyển rồi, không được đẩy nó lần nữa
     }
     std::swap(from, to);
-    to.moved = true;
-    from.moved = from.material != Material::Empty;  // hạt bị đẩy ngược lại, nếu có
+    to.updated = true;
+    from.updated = from.material != Material::Empty;  // hạt bị đẩy ngược lại, nếu có
     return true;
+}
+
+Cell World::makeCell(Material material) {
+    Cell cell{material};
+    const Lifetime lifetime = lifetimeOf(material);
+    if (lifetime.max > 0) {
+        cell.life = static_cast<std::uint16_t>(rng_.between(lifetime.min, lifetime.max));
+    }
+    return cell;
+}
+
+void World::transform(int x, int y, Material material) {
+    Cell& cell = cells_[indexOf(x, y)];
+    cell = makeCell(material);
+    // Đánh dấu để ô mới không hoạt động ngay trong bước này. Nhờ vậy lửa lan
+    // tối đa một ô mỗi bước, bất kể thứ tự quét.
+    cell.updated = true;
+}
+
+bool World::survivesAging(int x, int y) {
+    Cell& cell = cells_[indexOf(x, y)];
+    --cell.life;
+    if (cell.life > 0) {
+        return true;
+    }
+    cell = Cell{};
+    return false;
 }
 
 int World::randomSide() {

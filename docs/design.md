@@ -29,9 +29,12 @@ Các cách đã cân nhắc:
 
 Quy tắc chung:
 
-- Mỗi hạt di chuyển tối đa một lần trong mỗi bước. Mỗi ô có dấu "đã di chuyển trong
-  bước này", xóa ở đầu bước. Hạt bị đẩy đi cũng tính là đã di chuyển, nên hai hạt cát
-  chồng nhau không thể đẩy cùng một ô nước lên hai lần trong một bước.
+- Mỗi hạt di chuyển hoặc biến đổi tối đa một lần trong mỗi bước. Mỗi ô có dấu `updated`,
+  xóa ở đầu bước. Hạt bị đẩy đi cũng tính là đã di chuyển, nên hai hạt cát chồng nhau
+  không thể đẩy cùng một ô nước lên hai lần. Ô gỗ vừa bắt lửa cũng được đánh dấu, nên
+  lửa lan tối đa một ô mỗi bước.
+- Nếu ô dưới đi vào được nhưng hạt ở đó vừa di chuyển, hạt bên trên chờ bước sau. Nó
+  không trượt, vì không thật sự bị chặn.
 - Không thiên lệch trái hoặc phải: hướng quét của mỗi hàng và hướng trượt của mỗi
   hạt đều chọn ngẫu nhiên.
 - Mọi số ngẫu nhiên lấy từ một bộ sinh có seed. Cùng seed thì cùng kết quả.
@@ -43,18 +46,22 @@ Quy tắc chung:
 - **Nước:** rơi một ô. Bị chặn thì chảy ngang, tối đa `World::kWaterSpread` ô trong
   một lần di chuyển, và dừng lại ngay khi phía dưới có hố.
 - **Đá:** đứng yên.
-- **Gỗ:** đứng yên, bắt lửa từ ô lửa kề bên.
-- **Lửa:** đứng yên, cháy hết thì biến mất. Chạm nước thì ô lửa thành khói, ô nước
-  giữ nguyên.
-- **Khói:** bay lên rồi tan dần. Cát và nước rơi xuyên qua khói bằng cách đổi chỗ.
+- **Gỗ:** đứng yên. Mỗi bước, mỗi ô lửa kề bên (trên, dưới, trái, phải) đốt cháy nó với
+  xác suất 1/`kIgniteOneIn`.
+- **Lửa:** đứng yên, hết tuổi thọ thì biến mất. Chạm nước thì ô lửa thành khói, ô nước
+  giữ nguyên. Lửa chạm nước không đốt gỗ nữa.
+- **Khói:** mỗi bước bay lên với xác suất 1/`kSmokeRiseOneIn`, khoảng một nửa số lần bay
+  chéo. Bị trần chặn thì sang ngang. Hết tuổi thọ thì biến mất. Cát và nước rơi xuyên qua
+  khói bằng cách đổi chỗ.
+- **Tuổi thọ** của lửa và khói chọn ngẫu nhiên khi ô được tạo, nên chúng tắt và tan dần
+  chứ không biến mất cùng lúc.
 
 ## Các quyết định khác
 
 - Mô phỏng chạy 120 bước mỗi giây, độc lập với FPS. Khi máy chậm, số bước mỗi
   khung hình bị giới hạn: game chạy chậm lại thay vì bị treo.
 - Cọ vẽ đè lên vật liệu cũ. Hai vị trí chuột liên tiếp được nối bằng một đoạn thẳng.
-- Phím 1-6 cố định theo thứ tự: cát, nước, đá, gỗ, lửa, khói. Phím của vật liệu
-  chưa làm thì chưa có tác dụng.
+- Phím 1-6 cố định theo thứ tự: cát, nước, đá, gỗ, lửa, khói.
 
 ## Giai đoạn
 

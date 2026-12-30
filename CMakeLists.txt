@@ -61,6 +61,7 @@ target_link_libraries(grainfall PRIVATE sim raylib)
 enable_testing()
 add_executable(sim_tests
     tests/main.cpp
+    tests/RngTests.cpp
     tests/StepTimerTests.cpp
     tests/WorldTests.cpp)
 target_link_libraries(sim_tests PRIVATE sim doctest::doctest)

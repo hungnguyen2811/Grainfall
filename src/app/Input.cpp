@@ -18,6 +18,9 @@ constexpr MaterialKey kMaterialKeys[] = {
     {KEY_ONE, sim::Material::Sand},
     {KEY_TWO, sim::Material::Water},
     {KEY_THREE, sim::Material::Stone},
+    {KEY_FOUR, sim::Material::Wood},
+    {KEY_FIVE, sim::Material::Fire},
+    {KEY_SIX, sim::Material::Smoke},
 };
 
 GridPosition mouseGridPosition() {
